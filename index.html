@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en" class="is-loading is-webgl-loading">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fluid Initials — Dynamic Wordmark</title>
+    <meta name="description" content="Dynamic fluid particle wordmark generator.">
+    
+    <!-- Import Map for Three.js -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://esm.sh/three@0.180.0"
+        }
+    }
+    </script>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ============================================
+           Base Styles
+           ============================================ */
+        :root {
+            --bg-dark: #121414;
+            --bg-card: rgba(18, 20, 20, 0.95);
+            --text-primary: #eeeeee;
+            --text-secondary: rgba(238, 238, 238, 0.5);
+            --accent: #6366f1;
+            --accent-glow: rgba(99, 102, 241, 0.4);
+            --border: rgba(238, 238, 238, 0.1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            overflow: hidden;
+            width: 100%;
+            height: 100%;
+        }
+
+        body {
+            font-family: 'Work Sans', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* ============================================
+           Main Layout
+           ============================================ */
+        .fluid {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100vw;
+            height: 100vh;
+            margin: 0;
+        }
+
+        /* ============================================
+           Canvas Container (WebGL Background)
+           ============================================ */
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* ============================================
+           Wordmark Container - Centered SVG Letters
+           ============================================ */
+        .wordmark_container {
+            position: relative;
+            z-index: 2;
+            width: 45%;
+            max-width: 600px;
+            pointer-events: none;
+        }
+
+        @media (max-width: 1024px) {
+            .wordmark_container {
+                width: 60%;
+            }
+        }
+
+        @media (max-width: 720px) {
+            .wordmark_container {
+                width: 75%;
+            }
+        }
+
+        /* SVG Wordmark Styling - Hidden (used only for particle positioning) */
+        #svg-wordmark {
+            width: 100%;
+            height: auto;
+        }
+
+        #svg-wordmark text {
+            fill: none;
+            stroke: transparent;
+            stroke-width: 0;
+            font-family: 'Work Sans', sans-serif;
+            font-weight: 700;
+        }
+        
+        .wordmark_container {
+            opacity: 0;
+        }
+
+        /* ============================================
+           Alphabet Picker - Top Left Position
+           ============================================ */
+        .picker-panel {
+            position: fixed;
+            top: 2rem;
+            left: 2rem;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .picker-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            color: var(--text-secondary);
+        }
+
+        .letter-selectors {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .letter-selector {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .selector-label {
+            font-size: 0.6rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-secondary);
+        }
+
+        .alphabet-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 3px;
+            padding: 0.75rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            backdrop-filter: blur(20px);
+        }
+
+        .letter-btn {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Work Sans', sans-serif;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .letter-btn:hover {
+            color: var(--text-primary);
+            background: rgba(238, 238, 238, 0.05);
+        }
+
+        .letter-btn.selected {
+            color: var(--text-primary);
+            background: var(--accent);
+            border-color: var(--accent);
+            box-shadow: 0 0 15px var(--accent-glow);
+        }
+
+        /* Quick Presets */
+        .presets {
+            display: flex;
+            gap: 0.4rem;
+            flex-wrap: wrap;
+            max-width: 280px;
+        }
+
+        .preset-btn {
+            padding: 0.35rem 0.6rem;
+            font-family: 'Work Sans', sans-serif;
+            font-size: 0.65rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            background: transparent;
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .preset-btn:hover {
+            color: var(--text-primary);
+            border-color: rgba(238, 238, 238, 0.3);
+        }
+
+        /* ============================================
+           Custom Cursor
+           ============================================ */
+        #cursor {
+            position: fixed;
+            z-index: 9999;
+            pointer-events: none;
+            top: -100px;
+            left: -100px;
+        }
+
+        #cursor-circle {
+            width: 4vw;
+            height: 4vw;
+            max-width: 50px;
+            max-height: 50px;
+            margin-top: -2vw;
+            margin-left: -2vw;
+            border-radius: 50%;
+            border: 1px solid var(--text-primary);
+            border-width: max(1px, 0.15vw);
+            opacity: 0.35;
+            mix-blend-mode: difference;
+            transition: all 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
+        }
+
+        body.is-hovering #cursor-circle {
+            width: 1.5vw;
+            height: 1.5vw;
+            margin-top: -0.75vw;
+            margin-left: -0.75vw;
+            opacity: 0.8;
+        }
+
+        /* ============================================
+           UI Links
+           ============================================ */
+        .ui {
+            position: fixed;
+            bottom: 2rem;
+            left: 2rem;
+            z-index: 50;
+        }
+
+        .ui_links {
+            display: flex;
+            gap: 2rem;
+        }
+
+        .ui a {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            text-decoration: none;
+            transition: color 0.2s ease;
+        }
+
+        .ui a:hover {
+            color: var(--text-primary);
+        }
+
+        /* ============================================
+           Responsive
+           ============================================ */
+        @media (max-width: 768px) {
+            .picker-panel {
+                top: 1rem;
+                left: 1rem;
+            }
+
+            .alphabet-grid {
+                grid-template-columns: repeat(7, 1fr);
+                padding: 0.5rem;
+            }
+
+            .letter-btn {
+                width: 24px;
+                height: 24px;
+                font-size: 0.65rem;
+            }
+
+            #cursor {
+                display: none;
+            }
+        }
+
+        /* Loading fade */
+        .is-loading .picker-panel {
+            opacity: 0;
+        }
+
+        .picker-panel {
+            transition: opacity 0.5s ease 0.3s;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Custom Cursor -->
+    <div id="cursor">
+        <div id="cursor-circle"></div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="fluid">
+        <!-- WebGL Canvas Container -->
+        <div id="canvas-container"></div>
+
+        <!-- SVG Wordmark (particles follow this) -->
+        <div class="wordmark_container" id="wordmark-container" data-js-particles>
+            <svg viewBox="0 0 500 300" id="svg-wordmark" xmlns="http://www.w3.org/2000/svg">
+                <text x="50%" y="55%" text-anchor="middle" dominant-baseline="middle" font-size="280" id="wordmark-text">AJ</text>
+            </svg>
+        </div>
+    </main>
+
+    <!-- Alphabet Picker - Top Left -->
+    <div class="picker-panel">
+        <span class="picker-label">Choose Initials</span>
+        
+        <div class="letter-selectors">
+            <div class="letter-selector">
+                <span class="selector-label">First Letter</span>
+                <div class="alphabet-grid" id="grid1"></div>
+            </div>
+
+            <div class="letter-selector">
+                <span class="selector-label">Second Letter</span>
+                <div class="alphabet-grid" id="grid2"></div>
+            </div>
+        </div>
+
+        <div class="presets">
+            <button class="preset-btn" data-letters="AJ">AJ</button>
+            <button class="preset-btn" data-letters="AB">AB</button>
+            <button class="preset-btn" data-letters="XY">XY</button>
+            <button class="preset-btn" data-letters="OK">OK</button>
+            <button class="preset-btn" data-letters="HI">HI</button>
+            <button class="preset-btn" data-letters="GO">GO</button>
+        </div>
+    </div>
+
+
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // ============================================
+        // Configuration - Matching Original Fluid Physics
+        // ============================================
+        const CONFIG = {
+            // Particle settings
+            particleCount: window.innerWidth < 768 ? 8000 : 18000,
+            particleSize: window.innerWidth < 768 ? 1.5 : 2.0,
+            
+            // Fluid physics
+            mouseInfluence: 0.25,      // How much mouse pushes particles
+            mouseRadius: 0.35,          // Radius of mouse influence
+            returnSpeed: 0.04,          // Speed particles return to target
+            
+            // Subtle animation
+            noiseAmount: 0.003,         // Subtle position jitter
+            flowSpeed: 0.0008           // Slow organic movement
+        };
+
+        // ============================================
+        // State
+        // ============================================
+        let currentLetters = { first: 'A', second: 'J' };
+        let scene, camera, renderer, particles;
+        let mousePos = new THREE.Vector2(10, 10); // Start off-screen
+        let prevMousePos = new THREE.Vector2(10, 10);
+        let mouseVelocity = new THREE.Vector2(0, 0);
+        let targetPositions = [];
+        let time = 0;
+        let isInitialized = false;
+
+        // ============================================
+        // Initialize Alphabet Grids
+        // ============================================
+        function initAlphabetGrids() {
+            const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+            const grid1 = document.getElementById('grid1');
+            const grid2 = document.getElementById('grid2');
+
+            alphabet.forEach(letter => {
+                const btn1 = document.createElement('button');
+                btn1.className = 'letter-btn' + (letter === currentLetters.first ? ' selected' : '');
+                btn1.textContent = letter;
+                btn1.addEventListener('click', () => selectLetter(1, letter));
+                grid1.appendChild(btn1);
+
+                const btn2 = document.createElement('button');
+                btn2.className = 'letter-btn' + (letter === currentLetters.second ? ' selected' : '');
+                btn2.textContent = letter;
+                btn2.addEventListener('click', () => selectLetter(2, letter));
+                grid2.appendChild(btn2);
+            });
+
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const letters = btn.dataset.letters;
+                    selectLetter(1, letters[0]);
+                    selectLetter(2, letters[1]);
+                });
+            });
+        }
+
+        function selectLetter(position, letter) {
+            const grid = document.getElementById(`grid${position}`);
+            
+            grid.querySelectorAll('.letter-btn').forEach(btn => {
+                btn.classList.toggle('selected', btn.textContent === letter);
+            });
+
+            if (position === 1) currentLetters.first = letter;
+            else currentLetters.second = letter;
+
+            // Update SVG text
+            document.getElementById('wordmark-text').textContent = 
+                currentLetters.first + currentLetters.second;
+
+            // Regenerate particle targets
+            generateParticlePositions();
+        }
+
+        // ============================================
+        // Generate Particle Positions from SVG Text
+        // ============================================
+        function generateParticlePositions() {
+            targetPositions = [];
+            
+            // Create offscreen canvas for text sampling
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const size = 512;
+            canvas.width = size;
+            canvas.height = size;
+
+            // Clear canvas
+            ctx.fillStyle = 'black';
+            ctx.fillRect(0, 0, size, size);
+
+            // Draw letters
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 280px "Work Sans", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            const text = currentLetters.first + currentLetters.second;
+            ctx.fillText(text, size / 2, size / 2);
+
+            // Sample pixels where text exists
+            const imageData = ctx.getImageData(0, 0, size, size);
+            const pixels = imageData.data;
+            const validPositions = [];
+
+            // Sample at intervals for performance
+            const step = 2;
+            for (let y = 0; y < size; y += step) {
+                for (let x = 0; x < size; x += step) {
+                    const i = (y * size + x) * 4;
+                    // Check if pixel is white (part of text)
+                    if (pixels[i] > 128) {
+                        // Convert to normalized coordinates (-1 to 1)
+                        const nx = (x / size) * 2 - 1;
+                        const ny = -((y / size) * 2 - 1); // Flip Y
+                        validPositions.push({ x: nx, y: ny });
+                    }
+                }
+            }
+
+            // Assign each particle a target position
+            for (let i = 0; i < CONFIG.particleCount; i++) {
+                if (validPositions.length > 0) {
+                    // Randomly pick from valid positions
+                    const idx = Math.floor(Math.random() * validPositions.length);
+                    const pos = validPositions[idx];
+                    // Add tiny jitter for organic feel
+                    targetPositions.push({
+                        x: pos.x + (Math.random() - 0.5) * 0.01,
+                        y: pos.y + (Math.random() - 0.5) * 0.01
+                    });
+                } else {
+                    targetPositions.push({ x: 0, y: 0 });
+                }
+            }
+
+            // Update particle geometry if exists
+            if (particles && particles.geometry.attributes.target) {
+                const targets = particles.geometry.attributes.target.array;
+                for (let i = 0; i < CONFIG.particleCount; i++) {
+                    const target = targetPositions[i];
+                    targets[i * 3] = target.x;
+                    targets[i * 3 + 1] = target.y;
+                    targets[i * 3 + 2] = 0;
+                }
+                particles.geometry.attributes.target.needsUpdate = true;
+            }
+        }
+
+        // ============================================
+        // Three.js Initialization
+        // ============================================
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+            
+            scene = new THREE.Scene();
+            
+            // Orthographic camera for 2D fluid effect
+            const aspect = window.innerWidth / window.innerHeight;
+            camera = new THREE.OrthographicCamera(-aspect, aspect, 1, -1, 0.1, 100);
+            camera.position.z = 1;
+
+            renderer = new THREE.WebGLRenderer({ 
+                antialias: true, 
+                alpha: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setClearColor(0x121414, 1);
+            container.appendChild(renderer.domElement);
+
+            createParticles();
+
+            window.addEventListener('resize', onResize);
+            window.addEventListener('mousemove', onMouseMove);
+            window.addEventListener('touchmove', onTouchMove, { passive: true });
+            window.addEventListener('touchstart', onTouchMove, { passive: true });
+
+            // Remove loading state
+            setTimeout(() => {
+                document.documentElement.classList.remove('is-loading', 'is-webgl-loading');
+                isInitialized = true;
+            }, 300);
+        }
+
+        function createParticles() {
+            generateParticlePositions();
+
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(CONFIG.particleCount * 3);
+            const targets = new Float32Array(CONFIG.particleCount * 3);
+            const velocities = new Float32Array(CONFIG.particleCount * 2);
+            const randoms = new Float32Array(CONFIG.particleCount);
+
+            for (let i = 0; i < CONFIG.particleCount; i++) {
+                const target = targetPositions[i] || { x: 0, y: 0 };
+                
+                // Start particles scattered
+                positions[i * 3] = (Math.random() - 0.5) * 3;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 3;
+                positions[i * 3 + 2] = 0;
+
+                targets[i * 3] = target.x;
+                targets[i * 3 + 1] = target.y;
+                targets[i * 3 + 2] = 0;
+
+                velocities[i * 2] = 0;
+                velocities[i * 2 + 1] = 0;
+
+                randoms[i] = Math.random();
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('target', new THREE.BufferAttribute(targets, 3));
+            geometry.setAttribute('velocity', new THREE.BufferAttribute(velocities, 2));
+            geometry.setAttribute('random', new THREE.BufferAttribute(randoms, 1));
+
+            const material = new THREE.ShaderMaterial({
+                uniforms: {
+                    uSize: { value: CONFIG.particleSize * window.devicePixelRatio }
+                },
+                vertexShader: `
+                    attribute float random;
+                    uniform float uSize;
+                    varying float vAlpha;
+                    
+                    void main() {
+                        vAlpha = 0.7 + random * 0.3;
+                        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                        gl_PointSize = uSize * (0.8 + random * 0.4);
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    varying float vAlpha;
+                    
+                    void main() {
+                        float dist = length(gl_PointCoord - 0.5);
+                        float alpha = smoothstep(0.5, 0.15, dist) * vAlpha;
+                        gl_FragColor = vec4(0.93, 0.93, 0.93, alpha);
+                    }
+                `,
+                transparent: true,
+                depthTest: false,
+                blending: THREE.AdditiveBlending
+            });
+
+            particles = new THREE.Points(geometry, material);
+            scene.add(particles);
+        }
+
+        // ============================================
+        // Event Handlers
+        // ============================================
+        function onResize() {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            const aspect = width / height;
+
+            camera.left = -aspect;
+            camera.right = aspect;
+            camera.updateProjectionMatrix();
+
+            renderer.setSize(width, height);
+        }
+
+        function onMouseMove(e) {
+            const aspect = window.innerWidth / window.innerHeight;
+            prevMousePos.copy(mousePos);
+            mousePos.x = ((e.clientX / window.innerWidth) * 2 - 1) * aspect;
+            mousePos.y = -((e.clientY / window.innerHeight) * 2 - 1);
+            
+            mouseVelocity.x = mousePos.x - prevMousePos.x;
+            mouseVelocity.y = mousePos.y - prevMousePos.y;
+
+            // Update cursor
+            const cursor = document.getElementById('cursor');
+            cursor.style.left = e.clientX + 'px';
+            cursor.style.top = e.clientY + 'px';
+        }
+
+        function onTouchMove(e) {
+            if (e.touches.length > 0) {
+                const touch = e.touches[0];
+                const aspect = window.innerWidth / window.innerHeight;
+                prevMousePos.copy(mousePos);
+                mousePos.x = ((touch.clientX / window.innerWidth) * 2 - 1) * aspect;
+                mousePos.y = -((touch.clientY / window.innerHeight) * 2 - 1);
+            }
+        }
+
+        // ============================================
+        // Fluid Physics Update
+        // ============================================
+        function updateParticles(deltaTime) {
+            if (!particles) return;
+
+            const positions = particles.geometry.attributes.position.array;
+            const targets = particles.geometry.attributes.target.array;
+            const velocities = particles.geometry.attributes.velocity.array;
+            const randoms = particles.geometry.attributes.random.array;
+
+            for (let i = 0; i < CONFIG.particleCount; i++) {
+                const i3 = i * 3;
+                const i2 = i * 2;
+                
+                let x = positions[i3];
+                let y = positions[i3 + 1];
+                let vx = velocities[i2];
+                let vy = velocities[i2 + 1];
+                
+                const tx = targets[i3];
+                const ty = targets[i3 + 1];
+                
+                // Calculate distance to mouse
+                const dx = x - mousePos.x;
+                const dy = y - mousePos.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                
+                // Mouse repulsion force (fluid-like)
+                if (dist < CONFIG.mouseRadius && dist > 0.001) {
+                    const force = (CONFIG.mouseRadius - dist) / CONFIG.mouseRadius;
+                    const pushX = (dx / dist) * force * CONFIG.mouseInfluence;
+                    const pushY = (dy / dist) * force * CONFIG.mouseInfluence;
+                    
+                    // Add mouse velocity influence for more fluid feel
+                    vx += pushX + mouseVelocity.x * force * 0.5;
+                    vy += pushY + mouseVelocity.y * force * 0.5;
+                }
+                
+                // Spring force back to target
+                const springX = (tx - x) * CONFIG.returnSpeed;
+                const springY = (ty - y) * CONFIG.returnSpeed;
+                vx += springX;
+                vy += springY;
+                
+                // Damping (friction)
+                vx *= 0.92;
+                vy *= 0.92;
+                
+                // Subtle organic noise
+                const noiseTime = time * CONFIG.flowSpeed + randoms[i] * 100;
+                const noiseX = Math.sin(noiseTime * 3 + x * 5) * CONFIG.noiseAmount;
+                const noiseY = Math.cos(noiseTime * 3 + y * 5) * CONFIG.noiseAmount;
+                
+                // Apply velocity
+                x += vx + noiseX;
+                y += vy + noiseY;
+                
+                // Update arrays
+                positions[i3] = x;
+                positions[i3 + 1] = y;
+                velocities[i2] = vx;
+                velocities[i2 + 1] = vy;
+            }
+
+            particles.geometry.attributes.position.needsUpdate = true;
+            
+            // Decay mouse velocity
+            mouseVelocity.x *= 0.9;
+            mouseVelocity.y *= 0.9;
+        }
+
+        // ============================================
+        // Animation Loop
+        // ============================================
+        let lastTime = 0;
+        
+        function animate(currentTime) {
+            requestAnimationFrame(animate);
+            
+            const deltaTime = Math.min((currentTime - lastTime) / 1000, 0.1);
+            lastTime = currentTime;
+            time += deltaTime;
+            
+            updateParticles(deltaTime);
+            
+            renderer.render(scene, camera);
+        }
+
+        // ============================================
+        // Cursor Hover Effect
+        // ============================================
+        function initCursor() {
+            document.querySelectorAll('a, button').forEach(el => {
+                el.addEventListener('mouseenter', () => document.body.classList.add('is-hovering'));
+                el.addEventListener('mouseleave', () => document.body.classList.remove('is-hovering'));
+            });
+        }
+
+        // ============================================
+        // Initialize
+        // ============================================
+        document.addEventListener('DOMContentLoaded', () => {
+            initAlphabetGrids();
+            initThree();
+            initCursor();
+            animate(0);
+        });
+    </script>
+</body>
+</html>
